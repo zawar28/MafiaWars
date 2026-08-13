@@ -1,0 +1,939 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>MAFIA: Blood Moon Online</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Libre+Baskerville:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.5/peerjs.min.js"></script>
+<style>
+  :root{
+    --ink:#100E14; --surface:#1D1820; --surface-raised:#2A222D;
+    --line: rgba(237,230,211,0.14); --blood:#B3272D; --blood-bright:#E23A34;
+    --badge:#C9A24B; --gold-bright:#F0C468; --paper:#EDE6D3; --muted:#9B8FA0;
+    --moon:#8FA0D6; --ok:#7FBF9E; --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0; overflow-x:hidden;}
+  body{ background:var(--ink); color:var(--paper); font-family:'Libre Baskerville', Georgia, serif; min-height:100vh; display:flex; justify-content:center; position:relative; }
+  #ambientCanvas{ position:fixed; inset:0; z-index:0; pointer-events:none; }
+  .app{ width:100%; max-width:520px; min-height:100vh; padding:22px 18px 40px; display:flex; flex-direction:column; position:relative; z-index:2; animation:appFadeIn 0.35s ease; }
+  @keyframes appFadeIn{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+
+  .eyelids{ position:fixed; inset:0; z-index:80; pointer-events:none; }
+  .lid{ position:absolute; left:0; right:0; height:54%; background:linear-gradient(180deg,#0A090C,#17111A); transition:transform 0.55s cubic-bezier(.76,0,.24,1); }
+  .lid.top{ top:0; transform:translateY(-100%); border-bottom:2px solid var(--blood); }
+  .lid.bottom{ bottom:0; transform:translateY(100%); border-top:2px solid var(--blood); }
+  .eyelids.closed .lid.top{ transform:translateY(0); }
+  .eyelids.closed .lid.bottom{ transform:translateY(0); }
+  .lid-label{ position:absolute; left:0; right:0; top:50%; transform:translateY(-50%); text-align:center; font-family:'Oswald',sans-serif; font-weight:700; letter-spacing:0.25em; text-transform:uppercase; font-size:15px; color:var(--blood-bright); opacity:0; transition:opacity 0.3s ease 0.35s; }
+  .eyelids.closed .lid-label{ opacity:0.85; }
+
+  .flash{ position:fixed; inset:0; z-index:60; pointer-events:none; opacity:0; }
+  @keyframes flashPulse{ 0%{opacity:0;} 18%{opacity:1;} 100%{opacity:0;} }
+  .flash.active-red{ background:var(--blood); animation:flashPulse 0.65s ease forwards; }
+  .flash.active-gold{ background:var(--badge); animation:flashPulse 0.85s ease forwards; }
+
+  #confettiLayer{ position:fixed; inset:0; z-index:70; pointer-events:none; overflow:hidden; }
+  .confetti-piece{ position:absolute; top:-20px; border-radius:2px; animation-name:confettiFall; animation-timing-function:cubic-bezier(.4,0,.6,1); animation-fill-mode:forwards; }
+  @keyframes confettiFall{ 0%{transform:translateY(0) rotate(0deg); opacity:1;} 100%{transform:translateY(115vh) rotate(540deg); opacity:0.15;} }
+
+  .masthead{ display:flex; align-items:baseline; justify-content:space-between; border-bottom:1px solid var(--line); padding-bottom:12px; margin-bottom:20px; }
+  .masthead .title{ font-family:'Oswald',sans-serif; font-weight:700; font-size:19px; letter-spacing:0.05em; text-transform:uppercase; }
+  .masthead .title span{ color:var(--blood-bright); }
+  .case-no{ font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); }
+
+  .stamp{ display:inline-block; font-family:'Oswald',sans-serif; font-weight:700; font-size:13px; letter-spacing:0.18em; text-transform:uppercase; padding:5px 12px; border:2px solid currentColor; border-radius:3px; transform:rotate(-3deg) scale(0.7); margin-bottom:16px; opacity:0; animation:stampImpact 0.45s cubic-bezier(.2,1.4,.4,1) forwards; }
+  @keyframes stampImpact{ 0%{opacity:0; transform:rotate(-3deg) scale(2.2);} 60%{opacity:1; transform:rotate(-3deg) scale(0.92);} 100%{opacity:1; transform:rotate(-3deg) scale(1);} }
+  .stamp.night{ color:var(--moon); } .stamp.day{ color:var(--badge); } .stamp.blood{ color:var(--blood-bright); }
+
+  h1.page-title{ font-family:'Oswald',sans-serif; font-weight:600; font-size:24px; margin:0 0 6px; }
+  p.lede{ color:var(--muted); font-size:14.5px; line-height:1.55; margin:0 0 18px; }
+  .card{ background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); padding:18px; margin-bottom:14px; }
+  .card.raised{ background:var(--surface-raised); }
+
+  button{ font-family:'Oswald',sans-serif; font-weight:600; letter-spacing:0.03em; text-transform:uppercase; font-size:14.5px; border-radius:8px; border:1px solid var(--line); padding:14px 16px; cursor:pointer; transition:transform 0.08s ease, background 0.15s ease; background:var(--surface-raised); color:var(--paper); width:100%; }
+  button:active{ transform:scale(0.97); }
+  button.primary{ background:var(--blood); border-color:var(--blood); color:#fff; }
+  button.gold{ background:transparent; border-color:var(--badge); color:var(--badge); }
+  button.ghost{ background:transparent; color:var(--muted); border-color:var(--line); }
+  button:disabled{ opacity:0.4; cursor:not-allowed; }
+  button.stacked{ margin-bottom:10px; }
+  .btn-row{ display:flex; gap:10px; } .btn-row button{ flex:1; }
+
+  input[type=text]{ width:100%; font-family:'Libre Baskerville', serif; font-size:15px; background:var(--ink); border:1px solid var(--line); border-radius:8px; padding:12px 13px; color:var(--paper); text-transform:none; }
+  input.code-input{ font-family:'JetBrains Mono',monospace; letter-spacing:0.3em; text-align:center; text-transform:uppercase; font-size:20px; }
+  label.field-label{ display:block; font-family:'JetBrains Mono',monospace; font-size:11px; letter-spacing:0.06em; text-transform:uppercase; color:var(--muted); margin-bottom:6px; }
+
+  .player-row{ display:flex; align-items:center; justify-content:space-between; padding:11px 4px; border-bottom:1px solid var(--line); gap:8px;}
+  .player-row:last-child{ border-bottom:none; }
+  .player-row .name{ font-size:15.5px; display:flex; align-items:center; gap:8px;}
+  .player-row.dead .name{ text-decoration:line-through; color:var(--muted); }
+  .dot{ width:8px; height:8px; border-radius:50%; background:var(--muted); flex-shrink:0; }
+  .dot.on{ background:var(--ok); box-shadow:0 0 6px var(--ok); }
+  .dot.speaking{ background:var(--badge); box-shadow:0 0 8px var(--badge); }
+  .tag{ font-family:'JetBrains Mono',monospace; font-size:10px; color:var(--muted); text-transform:uppercase; }
+
+  .select-list button{ text-align:left; text-transform:none; font-family:'Libre Baskerville', serif; font-weight:400; font-size:15.5px; margin-bottom:8px; }
+  .select-list button.chosen{ background:var(--blood); border-color:var(--blood); color:#fff; }
+
+  .flip-card{ perspective:1200px; margin:16px 0 20px; }
+  .flip-card-inner{ position:relative; width:100%; min-height:180px; transition:transform 0.7s cubic-bezier(.4,.15,.2,1); transform-style:preserve-3d; }
+  .flip-card-inner.flipped{ transform:rotateY(180deg); }
+  .flip-face{ position:absolute; inset:0; backface-visibility:hidden; -webkit-backface-visibility:hidden; border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:20px; text-align:center; }
+  .flip-front{ background:linear-gradient(160deg,var(--surface-raised),var(--surface)); border:1px solid var(--line); }
+  .flip-back{ transform:rotateY(180deg); border:1px solid var(--line); }
+  .role-name{ font-family:'Oswald',sans-serif; font-weight:700; font-size:26px; text-transform:uppercase; margin-bottom:8px; }
+  .role-desc{ color:var(--muted); font-size:13.5px; max-width:320px; }
+  .flip-back.role-mafia{ background:radial-gradient(circle at 50% 20%, rgba(179,39,45,0.28), var(--surface)); } .flip-back.role-mafia .role-name{ color:var(--blood-bright); }
+  .flip-back.role-villager{ background:radial-gradient(circle at 50% 20%, rgba(143,160,214,0.16), var(--surface)); } .flip-back.role-villager .role-name{ color:var(--paper); }
+  .flip-back.role-doctor{ background:radial-gradient(circle at 50% 20%, rgba(127,191,158,0.22), var(--surface)); } .flip-back.role-doctor .role-name{ color:var(--ok); }
+  .flip-back.role-detective{ background:radial-gradient(circle at 50% 20%, rgba(201,162,75,0.24), var(--surface)); } .flip-back.role-detective .role-name{ color:var(--badge); }
+
+  .timer-display{ font-family:'JetBrains Mono',monospace; font-size:46px; font-weight:700; text-align:center; color:var(--badge); margin:4px 0 16px; }
+  .timer-display.urgent{ color:var(--blood-bright); animation:timerPulse 1s ease-in-out infinite; }
+  @keyframes timerPulse{ 0%,100%{transform:scale(1);} 50%{transform:scale(1.08);} }
+
+  .vote-row{ padding:10px 4px; border-bottom:1px solid var(--line); }
+  .vote-row:last-child{ border-bottom:none; }
+  .vote-row-top{ display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
+  .vote-bar-track{ height:7px; border-radius:4px; background:rgba(255,255,255,0.06); overflow:hidden; margin-bottom:8px; }
+  .vote-bar-fill{ height:100%; border-radius:4px; background:var(--badge); transition:width 0.28s ease; }
+  .vote-bar-fill.majority{ background:var(--blood-bright); }
+
+  .mic-indicator{ position:fixed; top:16px; right:16px; z-index:75; display:flex; align-items:center; gap:8px; background:rgba(29,24,32,0.9); border:1px solid var(--line); border-radius:999px; padding:6px 12px; }
+  .mic-indicator button{ width:auto; padding:4px 10px; font-size:11px; }
+
+  .waiting-pulse{ text-align:center; padding:30px 0; }
+  .waiting-pulse .glow{ width:70px; height:70px; margin:0 auto 16px; border-radius:50%; background:radial-gradient(circle, var(--moon), transparent 70%); animation:pulseGlow 1.6s ease-in-out infinite; }
+  @keyframes pulseGlow{ 0%,100%{ opacity:0.5; transform:scale(0.9);} 50%{ opacity:1; transform:scale(1.15);} }
+
+  .narration-log{ max-height:110px; overflow-y:auto; font-family:'JetBrains Mono',monospace; font-size:11px; color:var(--muted); line-height:1.7; }
+  .narration-log div{ border-bottom:1px dashed var(--line); padding:4px 0; }
+
+  .foot-note{ text-align:center; color:var(--muted); font-size:12px; margin-top:auto; padding-top:22px; font-family:'JetBrains Mono',monospace; letter-spacing:0.03em; }
+  .center-msg{ text-align:center; color:var(--muted); padding:20px 0; font-size:14px; }
+  .warn-banner{ background:rgba(179,39,45,0.14); border:1px solid rgba(179,39,45,0.4); border-radius:8px; padding:10px 12px; font-size:12.5px; color:#F0B0AE; margin-bottom:14px; }
+
+  @media (prefers-reduced-motion: reduce){ *{ animation:none !important; transition:none !important; } }
+</style>
+</head>
+<body>
+<canvas id="ambientCanvas"></canvas>
+<div class="eyelids" id="eyelids"><div class="lid top"></div><div class="lid bottom"></div><div class="lid-label" id="lidLabel">EYES CLOSED</div></div>
+<div class="flash" id="flash"></div>
+<div id="confettiLayer"></div>
+<div class="mic-indicator" id="micIndicator" style="display:none;">
+  <span class="dot" id="micDot"></span>
+  <button id="micToggleBtn" class="ghost">Mute</button>
+</div>
+<div class="app" id="app"></div>
+
+<script>
+/* ================= AUDIO FX ================= */
+var audioCtx=null, muted=false, heartbeatHandle=null;
+function ensureAudio(){ if(!audioCtx){ try{ audioCtx = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } }
+function tone(freq,dur,type,gainStart,delay){
+  if(muted||!audioCtx) return;
+  try{
+    var t0=audioCtx.currentTime+(delay||0);
+    var osc=audioCtx.createOscillator(), gain=audioCtx.createGain();
+    osc.type=type||'sine'; osc.frequency.setValueAtTime(freq,t0);
+    gain.gain.setValueAtTime(gainStart||0.15,t0);
+    gain.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+    osc.connect(gain).connect(audioCtx.destination); osc.start(t0); osc.stop(t0+dur);
+  }catch(e){}
+}
+function sfxTap(){ tone(520,0.05,'square',0.05); }
+function sfxWhoosh(){ if(muted||!audioCtx) return; try{ var osc=audioCtx.createOscillator(),gain=audioCtx.createGain(); osc.type='sine'; osc.frequency.setValueAtTime(340,audioCtx.currentTime); osc.frequency.exponentialRampToValueAtTime(90,audioCtx.currentTime+0.5); gain.gain.setValueAtTime(0.12,audioCtx.currentTime); gain.gain.exponentialRampToValueAtTime(0.001,audioCtx.currentTime+0.55); osc.connect(gain).connect(audioCtx.destination); osc.start(); osc.stop(audioCtx.currentTime+0.55); }catch(e){} }
+function sfxSting(){ tone(140,0.5,'sawtooth',0.14); tone(90,0.7,'sine',0.16,0.05); }
+function sfxGavel(){ tone(80,0.25,'square',0.22); tone(60,0.3,'triangle',0.16,0.06); }
+function sfxTick(){ tone(880,0.05,'square',0.06); }
+function sfxTownWin(){ [523,659,784,1046].forEach(function(f,i){ tone(f,0.4,'triangle',0.14,i*0.13); }); }
+function sfxMafiaWin(){ [196,164,130,98].forEach(function(f,i){ tone(f,0.55,'sawtooth',0.14,i*0.15); }); }
+function startHeartbeat(){ stopHeartbeat(); heartbeatHandle=setInterval(function(){ tone(70,0.16,'sine',0.09); setTimeout(function(){tone(60,0.14,'sine',0.06);},140); },950); }
+function stopHeartbeat(){ if(heartbeatHandle){ clearInterval(heartbeatHandle); heartbeatHandle=null; } }
+document.addEventListener('click', function(e){ if(e.target && e.target.tagName==='BUTTON'){ ensureAudio(); sfxTap(); } }, true);
+
+function flashScreen(kind){ var f=document.getElementById('flash'); f.className='flash'; void f.offsetWidth; f.classList.add('active-'+kind); }
+function burstConfetti(colors,count){
+  var layer=document.getElementById('confettiLayer');
+  for(var i=0;i<count;i++){
+    var p=document.createElement('div'); p.className='confetti-piece';
+    var size=5+Math.random()*6;
+    p.style.width=size+'px'; p.style.height=(size*0.4)+'px'; p.style.left=(Math.random()*100)+'vw';
+    p.style.background=colors[Math.floor(Math.random()*colors.length)];
+    p.style.animationDuration=(2.2+Math.random()*1.6)+'s'; p.style.animationDelay=(Math.random()*0.4)+'s';
+    layer.appendChild(p);
+    (function(el){ setTimeout(function(){ el.remove(); }, 4200); })(p);
+  }
+}
+
+/* ================= NARRATION (TTS) ================= */
+var narrationLog = [];
+function narrate(text, addToLog){
+  if(addToLog!==false){ narrationLog.push(text); if(narrationLog.length>30) narrationLog.shift(); }
+  try{
+    if('speechSynthesis' in window && !muted){
+      var u = new SpeechSynthesisUtterance(text);
+      u.pitch = 0.75; u.rate = 0.92; u.volume = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    }
+  }catch(e){}
+}
+
+/* ================= AMBIENT BG ================= */
+var ac=document.getElementById('ambientCanvas'), actx=ac.getContext('2d'), motes=[];
+function resizeAmbient(){ ac.width=window.innerWidth; ac.height=window.innerHeight; }
+resizeAmbient(); window.addEventListener('resize',resizeAmbient);
+for(var i=0;i<34;i++){ motes.push({x:Math.random()*window.innerWidth,y:Math.random()*window.innerHeight,r:Math.random()*1.6+0.4,s:Math.random()*0.35+0.1,drift:(Math.random()-0.5)*0.25,phase:Math.random()*Math.PI*2}); }
+function ambientColor(){ return (game.phase&&game.phase.indexOf('night')===0)?'rgba(143,160,214,ALPHA)':'rgba(201,162,75,ALPHA)'; }
+function ambientLoop(t){
+  actx.clearRect(0,0,ac.width,ac.height);
+  var tpl=ambientColor();
+  for(var i=0;i<motes.length;i++){
+    var m=motes[i]; m.y-=m.s; m.x+=m.drift;
+    if(m.y<-10){ m.y=ac.height+10; m.x=Math.random()*ac.width; }
+    if(m.x<-10) m.x=ac.width+10; if(m.x>ac.width+10) m.x=-10;
+    var alpha=0.22+0.22*Math.sin(t*0.0006+m.phase);
+    actx.beginPath(); actx.fillStyle=tpl.replace('ALPHA',Math.max(0,alpha).toFixed(2));
+    actx.arc(m.x,m.y,m.r,0,Math.PI*2); actx.fill();
+  }
+  requestAnimationFrame(ambientLoop);
+}
+requestAnimationFrame(ambientLoop);
+
+/* ================= NETWORK LAYER (PeerJS) ================= */
+// Public STUN servers handle most connections. The TURN relays below are a
+// free-tier fallback for players behind stricter NATs (common on some mobile
+// networks) where a direct connection can't be established — without a relay
+// option, those players would silently fail to connect at all.
+var ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'turn:openrelay.metered.ca:80', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:openrelay.metered.ca:443?transport=tcp', username: 'openrelayproject', credential: 'openrelayproject' },
+  { urls: 'turn:freestun.net:3478', username: 'free', credential: 'free' }
+];
+var net = {
+  peer:null, myId:null, isHost:false, roomCode:null,
+  dataConns:{},        // host: peerId -> DataConnection ; player: {host: conn}
+  hostConn:null,       // player's connection to host
+  calls:{},            // peerId -> MediaConnection
+  audioEls:{},          // peerId -> HTMLAudioElement
+  localStream:null,
+  knownPeerIds:[]       // order of join (for "newcomer calls existing" rule)
+};
+
+function genRoomCode(){
+  var chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var s=''; for(var i=0;i<4;i++) s+=chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+
+function setupAudioElement(peerId, stream){
+  var a = document.createElement('audio');
+  a.autoplay = true; a.srcObject = stream; a.dataset.peer = peerId;
+  document.body.appendChild(a);
+  net.audioEls[peerId] = a;
+}
+
+function callPeer(peerId){
+  if(!net.localStream || net.calls[peerId]) return;
+  var call = net.peer.call(peerId, net.localStream);
+  net.calls[peerId] = call;
+  call.on('stream', function(remoteStream){ setupAudioElement(peerId, remoteStream); });
+  call.on('close', function(){ teardownPeerVoice(peerId); });
+}
+function teardownPeerVoice(peerId){
+  if(net.audioEls[peerId]){ net.audioEls[peerId].remove(); delete net.audioEls[peerId]; }
+  if(net.calls[peerId]){ delete net.calls[peerId]; }
+}
+
+function initMicNonBlocking(){
+  // Never blocks room/connection setup. Times out on its own so a stuck
+  // permission prompt or a sandbox that silently withholds mic access
+  // can't hang the rest of the app.
+  var settled = false;
+  var timeoutId = setTimeout(function(){
+    if(!settled){ settled = true; game.micFailed = true; render(); }
+  }, 5000);
+  try{
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      clearTimeout(timeoutId); game.micFailed = true; render(); return;
+    }
+    navigator.mediaDevices.getUserMedia({ audio:true }).then(function(stream){
+      if(settled) { stream.getTracks().forEach(function(t){t.stop();}); return; }
+      settled = true; clearTimeout(timeoutId);
+      net.localStream = stream;
+      document.getElementById('micIndicator').style.display = 'flex';
+      document.getElementById('micDot').classList.add('on');
+      render();
+    }).catch(function(){
+      if(settled) return;
+      settled = true; clearTimeout(timeoutId); game.micFailed = true; render();
+    });
+  }catch(e){
+    if(!settled){ settled = true; clearTimeout(timeoutId); game.micFailed = true; render(); }
+  }
+}
+
+function sendToHost(msg){ if(net.hostConn && net.hostConn.open) net.hostConn.send(msg); }
+function sendToPlayer(peerId, msg){ var c=net.dataConns[peerId]; if(c && c.open) c.send(msg); }
+function broadcast(msg){ Object.keys(net.dataConns).forEach(function(pid){ sendToPlayer(pid, msg); }); }
+
+function wireIncomingVoiceCalls(){
+  net.peer.on('call', function(call){
+    call.answer(net.localStream || undefined);
+    call.on('stream', function(remoteStream){ setupAudioElement(call.peer, remoteStream); });
+    net.calls[call.peer] = call;
+  });
+}
+
+/* ---- HOST ---- */
+function hostGame(myName){
+  net.isHost = true;
+  if(typeof Peer === 'undefined'){
+    game.connectError = true;
+    game.connectErrorMsg = 'The networking library failed to load. Check your connection and reload the page.';
+    game.screen = 'landing'; render(); return;
+  }
+  initMicNonBlocking(); // runs in parallel, never blocks room creation
+  var code = genRoomCode();
+  var openTimer = setTimeout(function(){
+    game.connectError = true;
+    game.connectErrorMsg = 'Could not open a room after 15 seconds. This usually means the page is running somewhere that blocks outside network connections — try opening the downloaded file directly in a normal browser tab instead of an in-app preview.';
+    game.screen = 'landing'; render();
+  }, 15000);
+  try{
+    net.peer = new Peer('mafiabm-'+code, { debug:0, config:{ iceServers: ICE_SERVERS } });
+  }catch(e){
+    clearTimeout(openTimer);
+    game.connectError = true; game.connectErrorMsg = 'Could not start networking: '+e.message;
+    game.screen='landing'; render(); return;
+  }
+  net.peer.on('open', function(id){
+    clearTimeout(openTimer);
+    net.myId = id; net.roomCode = code;
+    wireIncomingVoiceCalls();
+    game.players.push({ id:id, name:myName, role:null, alive:true, ready:false, connected:true });
+    net.knownPeerIds.push(id);
+    game.selfId = id;
+    game.screen = 'lobby';
+    render();
+  });
+  net.peer.on('connection', function(conn){
+    net.dataConns[conn.peer] = conn;
+    conn.on('data', function(msg){ hostHandleMessage(conn.peer, msg); });
+    conn.on('close', function(){
+      var p = game.players.find(function(pp){return pp.id===conn.peer;});
+      if(p) p.connected = false;
+      broadcastLobby();
+    });
+  });
+  net.peer.on('error', function(err){
+    clearTimeout(openTimer);
+    console.warn('peer error', err);
+    if(game.screen==='hosting_wait'){
+      game.connectError = true;
+      game.connectErrorMsg = 'Connection error: ' + (err && err.type ? err.type : 'unknown') + '. Try reloading.';
+      game.screen='landing'; render();
+    }
+  });
+}
+
+function broadcastLobby(){
+  broadcast({ t:'lobby_update', players: game.players.map(function(p){ return {id:p.id,name:p.name,connected:p.connected}; }), useDoctor:game.useDoctor, useDetective:game.useDetective });
+  render();
+}
+
+function hostHandleMessage(fromId, msg){
+  if(msg.t === 'join'){
+    var existing = game.players.find(function(p){return p.id===fromId;});
+    if(!existing){
+      game.players.push({ id:fromId, name:msg.name, role:null, alive:true, ready:false, connected:true });
+      net.knownPeerIds.push(fromId);
+    }
+    // tell the newcomer who's already here so THEY call everyone
+    sendToPlayer(fromId, { t:'peer_roster', peerIds: net.knownPeerIds.filter(function(id){return id!==fromId;}) });
+    broadcastLobby();
+  }
+  else if(msg.t === 'ready'){
+    var p = game.players.find(function(pp){return pp.id===fromId;});
+    if(p) p.ready = true;
+    broadcastLobby();
+  }
+  else if(msg.t === 'mafia_target'){ game.night.mafiaVotes[fromId] = msg.targetId; }
+  else if(msg.t === 'doctor_save'){ game.night.doctorSave = msg.targetId; }
+  else if(msg.t === 'detective_check'){ game.night.detectiveCheck = msg.targetId; resolveDetective(); }
+  else if(msg.t === 'vote'){ game.voteTally[msg.targetId] = (game.voteTally[msg.targetId]||0)+1; broadcastVoteTally(); }
+}
+
+/* ---- PLAYER ---- */
+function joinGame(code, myName){
+  net.isHost = false;
+  if(typeof Peer === 'undefined'){
+    game.connectError = true;
+    game.connectErrorMsg = 'The networking library failed to load. Check your connection and reload the page.';
+    game.screen = 'landing'; render(); return;
+  }
+  initMicNonBlocking(); // runs in parallel, never blocks joining
+  var openTimer = setTimeout(function(){
+    game.joinError = true;
+    game.connectErrorMsg = 'Could not connect after 15 seconds. Try opening the downloaded file directly in a normal browser tab instead of an in-app preview, and double check the room code.';
+    game.screen='landing'; render();
+  }, 15000);
+  try{
+    net.peer = new Peer(undefined, { debug:0, config:{ iceServers: ICE_SERVERS } });
+  }catch(e){
+    clearTimeout(openTimer);
+    game.connectError = true; game.connectErrorMsg = 'Could not start networking: '+e.message;
+    game.screen='landing'; render(); return;
+  }
+  net.peer.on('open', function(id){
+    net.myId = id; game.selfId = id;
+    wireIncomingVoiceCalls();
+    var conn = net.peer.connect('mafiabm-'+code.toUpperCase());
+    net.hostConn = conn;
+    conn.on('open', function(){
+      clearTimeout(openTimer);
+      conn.send({ t:'join', name: myName });
+    });
+    conn.on('data', function(msg){ playerHandleMessage(msg); });
+    conn.on('error', function(){
+      clearTimeout(openTimer);
+      game.joinError = true;
+      game.connectErrorMsg = 'Could not reach that room. Double check the code with your host.';
+      game.screen='landing'; render();
+    });
+  });
+  net.peer.on('error', function(err){
+    clearTimeout(openTimer);
+    game.joinError = true;
+    game.connectErrorMsg = 'Connection error: ' + (err && err.type ? err.type : 'unknown') + '.';
+    game.screen='landing'; render();
+  });
+}
+
+function playerHandleMessage(msg){
+  if(msg.t === 'peer_roster'){
+    msg.peerIds.forEach(function(pid){ callPeer(pid); });
+    game.screen = 'lobby'; render();
+  }
+  else if(msg.t === 'lobby_update'){
+    game.players = msg.players; game.useDoctor = msg.useDoctor; game.useDetective = msg.useDetective;
+    if(game.screen==='landing' || game.screen==='joining') game.screen='lobby';
+    render();
+  }
+  else if(msg.t === 'role_assign'){
+    game.myRole = msg.role; game.myMafiaMates = msg.mafiaMates || [];
+    game.screen = 'reveal'; render();
+  }
+  else if(msg.t === 'phase'){
+    game.phase = msg.phase; game.round = msg.round; game.phaseEndsAt = msg.endsAt;
+    game.players = msg.players;
+    game.screen = 'game';
+    applyVoiceGroupForPhase();
+    if(msg.eyes) doEyelidTransition(msg.eyesLabel);
+    render();
+  }
+  else if(msg.t === 'detective_result'){ game.myDetectiveResult = msg.isMafia; render(); }
+  else if(msg.t === 'night_outcome'){ narrate(msg.text); game.lastOutcome = msg; if(msg.died) flashScreen('red'); render(); }
+  else if(msg.t === 'vote_tally'){ game.voteTally = msg.tally; render(); }
+  else if(msg.t === 'elim_outcome'){ narrate(msg.text); game.lastElim = msg; flashScreen('red'); render(); }
+  else if(msg.t === 'game_over'){
+    game.winner = msg.winner; game.players = msg.players; game.screen='gameover';
+    render();
+  }
+}
+
+/* ================= VOICE GROUP MUTING ================= */
+function applyVoiceGroupForPhase(){
+  var me = game.players.find(function(p){return p.id===game.selfId;});
+  var iAmAlive = me ? me.alive : true;
+  var allowed = {};
+  if(!iAmAlive){
+    // dead players stay muted from everyone
+  } else if(game.phase === 'night_mafia'){
+    if(game.myRole === 'mafia'){
+      game.myMafiaMates.forEach(function(name){
+        var p = game.players.find(function(pp){return pp.name===name;});
+        if(p && p.alive) allowed[p.id] = true;
+      });
+    }
+  } else if(game.phase === 'day_discuss' || game.phase === 'day_vote' || game.phase==='day_announce'){
+    game.players.forEach(function(p){ if(p.alive && p.id!==game.selfId) allowed[p.id]=true; });
+  }
+  // night_doctor / night_detective / night_result: nobody hears anybody (private solo phases)
+  Object.keys(net.audioEls).forEach(function(pid){
+    net.audioEls[pid].muted = !allowed[pid];
+  });
+}
+
+/* ================= GAME STATE (host-authoritative) ================= */
+var game = {
+  screen:'landing', myName:'', selfId:null,
+  players:[], useDoctor:true, useDetective:true,
+  phase:null, round:1, phaseEndsAt:null,
+  night:{ mafiaVotes:{}, doctorSave:null, detectiveCheck:null },
+  voteTally:{}, myRole:null, myMafiaMates:[], myDetectiveResult:null,
+  lastOutcome:null, lastElim:null, winner:null, joinError:false, micFailed:false
+};
+
+function roleLabel(r){ return {mafia:'Mafia',villager:'Villager',doctor:'Doctor',detective:'Detective'}[r]; }
+function roleDesc(r){
+  return {
+    mafia:'You know your fellow Mafia. Each night, agree together and pick a target — your mic is only open to them.',
+    villager:'No special power. Use the daytime discussion to find the Mafia before they find you.',
+    doctor:'Each night you privately pick one player to protect from the Mafia.',
+    detective:'Each night you privately pick one player to investigate.'
+  }[r];
+}
+
+function doEyelidTransition(label){
+  document.getElementById('lidLabel').textContent = label || 'EYES CLOSED';
+  var el = document.getElementById('eyelids');
+  sfxWhoosh();
+  el.classList.add('closed');
+  setTimeout(function(){ el.classList.remove('closed'); }, 900);
+}
+
+/* ---------- HOST GAME ENGINE ---------- */
+function hostStartGame(){
+  var n = game.players.length;
+  var mafiaCount = Math.max(1, Math.floor(n/4));
+  var pool = game.players.map(function(p){return p.id;});
+  for(var i=pool.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=pool[i]; pool[i]=pool[j]; pool[j]=tmp; }
+  var queue=[];
+  for(var k=0;k<mafiaCount;k++) queue.push('mafia');
+  if(game.useDoctor) queue.push('doctor');
+  if(game.useDetective) queue.push('detective');
+  while(queue.length<n) queue.push('villager');
+
+  pool.forEach(function(id, idx){
+    var p = game.players.find(function(pp){return pp.id===id;});
+    p.role = queue[idx]; p.alive = true;
+  });
+
+  var mafiaNames = game.players.filter(function(p){return p.role==='mafia';}).map(function(p){return p.name;});
+  game.players.forEach(function(p){
+    var msg = { t:'role_assign', role:p.role, mafiaMates: p.role==='mafia' ? mafiaNames.filter(function(n){return n!==p.name;}) : [] };
+    if(p.id === game.selfId){ game.myRole=p.role; game.myMafiaMates=msg.mafiaMates; game.screen='reveal'; }
+    else sendToPlayer(p.id, msg);
+  });
+  render();
+}
+
+function hostBeginNight(){
+  game.night = { mafiaVotes:{}, doctorSave:null, detectiveCheck:null };
+  hostSetPhase('night_mafia', 25000, true, 'NIGHT FALLS');
+  setTimeout(hostResolveMafiaVote, 25200);
+}
+function hostSetPhase(phase, durationMs, withEyes, eyesLabel){
+  game.phase = phase; game.phaseEndsAt = Date.now()+durationMs;
+  applyVoiceGroupForPhase();
+  broadcast({ t:'phase', phase:phase, round:game.round, endsAt:game.phaseEndsAt, players:game.players, eyes:!!withEyes, eyesLabel:eyesLabel });
+  if(withEyes) doEyelidTransition(eyesLabel);
+  game.screen='game'; render();
+}
+function hostResolveMafiaVote(){
+  var votes = game.night.mafiaVotes;
+  var tally = {};
+  Object.values(votes).forEach(function(id){ tally[id]=(tally[id]||0)+1; });
+  var best=null, bestCt=-1;
+  Object.keys(tally).forEach(function(id){ if(tally[id]>bestCt){ bestCt=tally[id]; best=id; } });
+  if(!best){
+    var aliveOthers = game.players.filter(function(p){return p.alive && p.role!=='mafia';});
+    best = aliveOthers.length ? aliveOthers[Math.floor(Math.random()*aliveOthers.length)].id : null;
+  }
+  game.night.mafiaTarget = best;
+  if(game.useDoctor && game.players.some(function(p){return p.role==='doctor' && p.alive;})){
+    hostSetPhase('night_doctor', 15000, false);
+    setTimeout(hostProceedToDetective, 15200);
+  } else { hostProceedToDetective(); }
+}
+function hostProceedToDetective(){
+  if(game.useDetective && game.players.some(function(p){return p.role==='detective' && p.alive;})){
+    hostSetPhase('night_detective', 15000, false);
+    setTimeout(hostResolveNight, 15200);
+  } else { hostResolveNight(); }
+}
+function resolveDetective(){
+  var det = game.players.find(function(p){return p.role==='detective' && p.alive;});
+  var target = game.players.find(function(p){return p.id===game.night.detectiveCheck;});
+  if(det && target){ sendOrApplyDetectiveResult(det.id, target.role==='mafia'); }
+}
+function sendOrApplyDetectiveResult(detId, isMafia){
+  if(detId===game.selfId){ game.myDetectiveResult=isMafia; render(); }
+  else sendToPlayer(detId, { t:'detective_result', isMafia:isMafia });
+}
+function hostResolveNight(){
+  var targetId = game.night.mafiaTarget;
+  var saved = game.night.doctorSave === targetId;
+  var target = game.players.find(function(p){return p.id===targetId;});
+  var text, died=false, deadName=null, deadRole=null;
+  if(saved || !target){
+    text = 'Dawn breaks. Somehow, everyone survived the night.';
+  } else {
+    target.alive = false; died=true; deadName=target.name; deadRole=target.role;
+    text = target.name + ' was found dead this morning. They were the ' + roleLabel(target.role) + '.';
+  }
+  hostSetPhase('night_result', 6000, true, 'DAYBREAK');
+  broadcast({ t:'night_outcome', text:text, died:died, name:deadName, role:deadRole, players:game.players });
+  narrate(text);
+  if(died) flashScreen('red'); sfxSting();
+
+  var winner = checkWinner();
+  setTimeout(function(){
+    if(winner){ hostEndGame(winner); }
+    else { game.voteTally={}; hostSetPhase('day_discuss', 90000, false); setTimeout(hostBeginVote, 90200); }
+  }, 6200);
+}
+function hostBeginVote(){
+  game.voteTally = {};
+  hostSetPhase('day_vote', 40000, false);
+  setTimeout(hostResolveVote, 40200);
+}
+function broadcastVoteTally(){ broadcast({ t:'vote_tally', tally:game.voteTally }); render(); }
+function hostResolveVote(){
+  var entries = Object.entries(game.voteTally);
+  var max=-1, leaders=[];
+  entries.forEach(function(e){ if(e[1]>max){max=e[1]; leaders=[e[0]];} else if(e[1]===max){leaders.push(e[0]);} });
+  var elimId = leaders.length===1 ? leaders[0] : null;
+  var text, elimRole=null, elimName=null;
+  if(elimId){
+    var p = game.players.find(function(pp){return pp.id===elimId;});
+    p.alive = false; elimRole=p.role; elimName=p.name;
+    text = p.name + ' has been voted out by the town. They were the ' + roleLabel(p.role) + '.';
+  } else {
+    text = 'The vote was tied. No one is eliminated today.';
+  }
+  narrate(text); sfxGavel(); flashScreen('red');
+  broadcast({ t:'elim_outcome', text:text, name:elimName, role:elimRole, players:game.players });
+  game.lastElim = { text:text };
+  game.screen='game'; game.phase='elim_reveal'; render();
+
+  var winner = checkWinner();
+  setTimeout(function(){
+    if(winner){ hostEndGame(winner); }
+    else { game.round++; hostBeginNight(); }
+  }, 4500);
+}
+function checkWinner(){
+  var m = game.players.filter(function(p){return p.alive && p.role==='mafia';}).length;
+  var t = game.players.filter(function(p){return p.alive && p.role!=='mafia';}).length;
+  if(m===0) return 'town';
+  if(m>=t) return 'mafia';
+  return null;
+}
+function hostEndGame(winner){
+  game.winner = winner; game.screen='gameover';
+  broadcast({ t:'game_over', winner:winner, players:game.players });
+  render();
+}
+
+/* ================= RENDER ================= */
+function el(tag,cls,html){ var e=document.createElement(tag); if(cls) e.className=cls; if(html!==undefined) e.innerHTML=html; return e; }
+function masthead(label){ var m=el('div','masthead'); m.innerHTML='<div class="title">MAFIA <span>&mdash;</span> BLOOD MOON</div><div class="case-no">'+label+'</div>'; return m; }
+function footNote(t){ return el('div','foot-note', t); }
+function livingList(){ return game.players.filter(function(p){return p.alive;}); }
+function secsLeft(){ return game.phaseEndsAt ? Math.max(0, Math.round((game.phaseEndsAt-Date.now())/1000)) : 0; }
+
+function render(){
+  var app = document.getElementById('app');
+  app.innerHTML='';
+  var view = VIEWS[game.screen];
+  if(view) view(app);
+  if(game.phase && game.phase.indexOf('night_')===0 && game.screen==='game') startHeartbeat(); else stopHeartbeat();
+}
+
+const VIEWS = {};
+
+VIEWS.landing = function(app){
+  app.appendChild(masthead('ONLINE'));
+  app.appendChild(el('div','stamp night','LOBBY'));
+  app.appendChild(el('h1','page-title','Play with friends, anywhere'));
+  app.appendChild(el('p','lede','Voice runs peer-to-peer between phones. Works best on Wi-Fi — if someone\'s network blocks direct audio, the game keeps going with narrated text so no one is stuck out.'));
+
+  if(game.joinError || game.connectError){
+    app.appendChild(el('div','warn-banner', game.connectErrorMsg || 'Could not find that room. Check the code and try again.'));
+    game.joinError = false; game.connectError = false;
+  }
+
+  var nameCard = el('div','card');
+  nameCard.appendChild(el('label','field-label','Your name'));
+  var nameInput = document.createElement('input'); nameInput.type='text'; nameInput.id='nameInput'; nameInput.placeholder='Enter your name';
+  nameCard.appendChild(nameInput);
+  app.appendChild(nameCard);
+
+  var hostBtn = el('button','primary stacked','Host a New Game');
+  hostBtn.onclick = function(){
+    var n = document.getElementById('nameInput').value.trim();
+    if(!n) return;
+    game.myName = n; game.screen='hosting_wait'; render();
+    hostGame(n);
+  };
+  app.appendChild(hostBtn);
+
+  var joinCard = el('div','card');
+  joinCard.appendChild(el('label','field-label','Or join with a code'));
+  var codeInput = document.createElement('input'); codeInput.type='text'; codeInput.className='code-input'; codeInput.maxLength=4; codeInput.id='codeInput'; codeInput.placeholder='CODE';
+  joinCard.appendChild(codeInput);
+  app.appendChild(joinCard);
+
+  var joinBtn = el('button','gold','Join Game');
+  joinBtn.onclick = function(){
+    var n = document.getElementById('nameInput').value.trim();
+    var code = document.getElementById('codeInput').value.trim();
+    if(!n || code.length<4) return;
+    game.myName = n; game.joinError=false; game.screen='joining'; render();
+    joinGame(code, n);
+  };
+  app.appendChild(joinBtn);
+  app.appendChild(footNote('MIC ACCESS IS REQUESTED WHEN YOU HOST OR JOIN'));
+};
+
+VIEWS.hosting_wait = function(app){
+  app.appendChild(masthead('CONNECTING'));
+  app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">Opening your room...</p>'));
+};
+VIEWS.joining = function(app){
+  app.appendChild(masthead('CONNECTING'));
+  app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">Joining the room...</p>'));
+};
+
+VIEWS.lobby = function(app){
+  app.appendChild(masthead('LOBBY'));
+  app.appendChild(el('div','stamp night', net.isHost ? 'YOU ARE HOST' : 'WAITING'));
+  app.appendChild(el('h1','page-title', net.isHost ? 'Room code: '+net.roomCode : 'In the lobby'));
+  app.appendChild(el('p','lede', net.isHost ? 'Share this code with your friends. Everyone needs at least a mic-enabled browser.' : 'Waiting for the host to start the game.'));
+
+  if(game.micFailed){ app.appendChild(el('div','warn-banner','Mic access was blocked or unavailable — you can still play, but others won\'t hear you. Check your browser mic permissions and reload to try again.')); }
+
+  var listCard = el('div','card');
+  listCard.appendChild(el('label','field-label','Players ('+game.players.length+')'));
+  game.players.forEach(function(p){
+    var r = el('div','player-row');
+    r.innerHTML = '<span class="name"><span class="dot '+(p.connected?'on':'')+'"></span>'+p.name+(p.id===game.selfId?' (you)':'')+'</span>';
+    listCard.appendChild(r);
+  });
+  app.appendChild(listCard);
+
+  if(net.isHost){
+    var roleCard = el('div','card');
+    roleCard.appendChild(el('label','field-label','Optional roles'));
+    var docRow = el('div','player-row');
+    docRow.innerHTML = '<span class="name">Doctor</span>';
+    var docBtn = el('button', game.useDoctor?'gold':'ghost', game.useDoctor?'On':'Off'); docBtn.style.width='70px';
+    docBtn.onclick = function(){ game.useDoctor=!game.useDoctor; broadcastLobby(); };
+    docRow.appendChild(docBtn); roleCard.appendChild(docRow);
+    var detRow = el('div','player-row');
+    detRow.innerHTML = '<span class="name">Detective</span>';
+    var detBtn = el('button', game.useDetective?'gold':'ghost', game.useDetective?'On':'Off'); detBtn.style.width='70px';
+    detBtn.onclick = function(){ game.useDetective=!game.useDetective; broadcastLobby(); };
+    detRow.appendChild(detBtn); roleCard.appendChild(detRow);
+    app.appendChild(roleCard);
+
+    var startBtn = el('button','primary','Start Game');
+    startBtn.disabled = game.players.length<4;
+    startBtn.onclick = hostStartGame;
+    app.appendChild(startBtn);
+    if(game.players.length<4) app.appendChild(el('p','lede','Need at least 4 players to begin.'));
+  } else {
+    app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">The host will start the game shortly...</p>'));
+  }
+  app.appendChild(footNote('ROOM '+(net.roomCode||'')));
+};
+
+VIEWS.reveal = function(app){
+  app.appendChild(masthead('CONFIDENTIAL'));
+  app.appendChild(el('div','stamp blood','YOUR ROLE'));
+  app.appendChild(el('h1','page-title','Only you can see this'));
+
+  var flip = el('div','flip-card');
+  var inner = el('div','flip-card-inner');
+  var front = el('div','flip-face flip-front','<div class="role-name" style="color:var(--muted)">? ? ?</div><div class="role-desc">Tap to reveal your role.</div>');
+  var back = el('div','flip-face flip-back role-'+game.myRole, '<div class="role-name">'+roleLabel(game.myRole)+'</div><div class="role-desc">'+roleDesc(game.myRole)+(game.myRole==='mafia' && game.myMafiaMates.length ? '<br><br>Your fellow Mafia: <strong style="color:var(--paper)">'+game.myMafiaMates.join(', ')+'</strong>' : '')+'</div>');
+  inner.appendChild(front); inner.appendChild(back);
+  flip.appendChild(inner);
+  app.appendChild(flip);
+
+  if(!game._revealed){
+    var btn = el('button','primary','Reveal Role');
+    btn.onclick = function(){ game._revealed=true; sfxWhoosh(); inner.classList.add('flipped'); setTimeout(render, 720); };
+    app.appendChild(btn);
+  } else {
+    if(net.isHost){
+      app.appendChild(el('p','lede','Waiting for you to begin the night once everyone has seen their role.'));
+      var beginBtn = el('button','primary','Begin Night 1');
+      beginBtn.onclick = function(){ game.screen='game'; hostBeginNight(); };
+      app.appendChild(beginBtn);
+    } else {
+      app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">Waiting for the host to begin the night...</p>'));
+    }
+  }
+};
+
+VIEWS.game = function(app){
+  var phase = game.phase;
+  app.appendChild(masthead((phase&&phase.indexOf('night')===0?'NIGHT ':'DAY ')+game.round));
+
+  if(phase === 'night_mafia'){
+    if(game.myRole === 'mafia'){
+      app.appendChild(el('div','stamp night','MAFIA — MIC OPEN'));
+      app.appendChild(el('h1','page-title','Choose your target'));
+      app.appendChild(el('p','lede','You can hear and speak with the other Mafia now. Agree on a target before the timer runs out.'));
+      app.appendChild(timerBlock());
+      var alive = livingList();
+      var list = el('div','card select-list');
+      alive.forEach(function(p){
+        var b = el('button', game._myMafiaPick===p.id?'chosen':'', p.name);
+        b.onclick = function(){ game._myMafiaPick=p.id; sendToHost({t:'mafia_target', targetId:p.id}); render(); };
+        list.appendChild(b);
+      });
+      app.appendChild(list);
+    } else {
+      app.appendChild(el('div','stamp night','EYES CLOSED'));
+      app.appendChild(el('h1','page-title','Night has fallen'));
+      app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">The city sleeps. Somewhere, the Mafia are choosing.</p>'));
+      app.appendChild(timerBlock());
+    }
+  }
+  else if(phase === 'night_doctor'){
+    if(game.myRole === 'doctor'){
+      app.appendChild(el('div','stamp night','DOCTOR — PRIVATE'));
+      app.appendChild(el('h1','page-title','Choose someone to save'));
+      app.appendChild(timerBlock());
+      var list2 = el('div','card select-list');
+      livingList().forEach(function(p){
+        var b = el('button', game._mySave===p.id?'chosen':'', p.name);
+        b.onclick = function(){ game._mySave=p.id; sendToHost({t:'doctor_save', targetId:p.id}); render(); };
+        list2.appendChild(b);
+      });
+      app.appendChild(list2);
+    } else {
+      app.appendChild(el('div','stamp night','EYES CLOSED'));
+      app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">Someone is deciding who to save...</p>'));
+      app.appendChild(timerBlock());
+    }
+  }
+  else if(phase === 'night_detective'){
+    if(game.myRole === 'detective'){
+      app.appendChild(el('div','stamp night','DETECTIVE — PRIVATE'));
+      app.appendChild(el('h1','page-title','Choose someone to investigate'));
+      app.appendChild(timerBlock());
+      var list3 = el('div','card select-list');
+      livingList().filter(function(p){return p.id!==game.selfId;}).forEach(function(p){
+        var b = el('button', game._myCheck===p.id?'chosen':'', p.name);
+        b.onclick = function(){ game._myCheck=p.id; sendToHost({t:'detective_check', targetId:p.id}); render(); };
+        list3.appendChild(b);
+      });
+      app.appendChild(list3);
+      if(game.myDetectiveResult!==null && game._myCheck){
+        app.appendChild(el('div','card raised','<span class="tag">Result</span><p style="margin:6px 0 0; font-size:16px;">'+(game.myDetectiveResult?'✅ Mafia':'❌ Not Mafia')+'</p>'));
+      }
+    } else {
+      app.appendChild(el('div','stamp night','EYES CLOSED'));
+      app.appendChild(el('div','waiting-pulse','<div class="glow"></div><p class="lede">Someone is investigating...</p>'));
+      app.appendChild(timerBlock());
+    }
+  }
+  else if(phase === 'night_result'){
+    app.appendChild(el('div','stamp blood','DAYBREAK'));
+    app.appendChild(el('h1','page-title','The city wakes'));
+    if(game.lastOutcome) app.appendChild(el('div','card raised', '<p style="font-size:15.5px;">'+game.lastOutcome.text+'</p>'));
+  }
+  else if(phase === 'day_discuss'){
+    app.appendChild(el('div','stamp day','DISCUSSION — MIC OPEN'));
+    app.appendChild(el('h1','page-title','Talk it over'));
+    app.appendChild(el('p','lede','Everyone living can hear each other now. Discuss and accuse.'));
+    app.appendChild(timerBlock());
+  }
+  else if(phase === 'day_vote'){
+    app.appendChild(el('div','stamp blood','VOTE — MIC OPEN'));
+    app.appendChild(el('h1','page-title','Cast your vote'));
+    app.appendChild(timerBlock());
+    var living = livingList();
+    var majority = Math.floor(living.length/2)+1;
+    var vc = el('div','card');
+    living.forEach(function(p){
+      var count = game.voteTally[p.id]||0;
+      var pct = living.length ? Math.min(100,(count/living.length)*100) : 0;
+      var r = el('div','vote-row');
+      var top = el('div','vote-row-top');
+      top.innerHTML = '<span class="name">'+p.name+'</span><span class="tag">'+count+' vote'+(count!==1?'s':'')+'</span>';
+      r.appendChild(top);
+      var track = el('div','vote-bar-track');
+      var fill = el('div','vote-bar-fill'+(count>=majority?' majority':''));
+      fill.style.width = pct+'%'; track.appendChild(fill); r.appendChild(track);
+      if(!game._myVote){
+        var btn = el('button','gold','Accuse');
+        btn.onclick = function(){ game._myVote=p.id; sendToHost({t:'vote', targetId:p.id}); render(); };
+        r.appendChild(btn);
+      }
+      vc.appendChild(r);
+    });
+    app.appendChild(vc);
+    if(game._myVote) app.appendChild(el('p','lede','Your vote is locked in. Waiting for the timer...'));
+  }
+  else if(phase === 'elim_reveal'){
+    app.appendChild(el('div','stamp blood','VERDICT'));
+    app.appendChild(el('h1','page-title','The town has decided'));
+    if(game.lastElim) app.appendChild(el('div','card raised', '<p style="font-size:15.5px;">'+game.lastElim.text+'</p>'));
+    game._myVote = null;
+  }
+
+  var logCard = el('div','card');
+  logCard.appendChild(el('label','field-label','Narration log'));
+  var log = el('div','narration-log');
+  narrationLog.slice().reverse().forEach(function(line){ log.appendChild(el('div','', line)); });
+  logCard.appendChild(log);
+  app.appendChild(logCard);
+};
+
+function timerBlock(){
+  var s = secsLeft();
+  var mm = String(Math.floor(s/60)).padStart(2,'0');
+  var ss = String(s%60).padStart(2,'0');
+  return el('div','timer-display'+(s<=10?' urgent':''), mm+':'+ss);
+}
+setInterval(function(){ if(game.screen==='game' && game.phaseEndsAt) render(); }, 1000);
+
+VIEWS.gameover = function(app){
+  app.appendChild(masthead('CLOSED'));
+  app.appendChild(el('div','stamp blood','CASE CLOSED'));
+  app.appendChild(el('h1','page-title', game.winner==='mafia' ? 'The Mafia win' : 'The Town wins'));
+  app.appendChild(el('p','lede', game.winner==='mafia' ? 'The Mafia now equal or outnumber the town.' : 'Every Mafia member has been caught.'));
+
+  if(!game._celebrated){
+    game._celebrated = true;
+    if(game.winner==='mafia'){ sfxMafiaWin(); flashScreen('red'); burstConfetti(['#B3272D','#5C1418','#2A222D'],60); }
+    else { sfxTownWin(); flashScreen('gold'); burstConfetti(['#C9A24B','#F0C468','#EDE6D3'],70); }
+  }
+
+  var card = el('div','card');
+  card.appendChild(el('label','field-label','Final roles'));
+  game.players.forEach(function(p){
+    var r = el('div','player-row'+(p.alive?'':' dead'));
+    r.innerHTML = '<span class="name">'+p.name+'</span><span class="tag">'+roleLabel(p.role)+'</span>';
+    card.appendChild(r);
+  });
+  app.appendChild(card);
+  app.appendChild(el('p','lede','Refresh the page to host or join a new game.'));
+};
+
+document.getElementById('micToggleBtn').addEventListener('click', function(){
+  if(!net.localStream) return;
+  var track = net.localStream.getAudioTracks()[0];
+  track.enabled = !track.enabled;
+  document.getElementById('micToggleBtn').textContent = track.enabled ? 'Mute' : 'Unmute';
+  document.getElementById('micDot').classList.toggle('on', track.enabled);
+});
+
+render();
+</script>
+</body>
+</html>
